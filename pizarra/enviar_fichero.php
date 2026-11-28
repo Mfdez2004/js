@@ -3,10 +3,10 @@ declare(strict_types=1);
 session_start();
 
 /* ================= CONFIGURACIÓN ================= */
-$dest      = 'destino@ejemplo.com';        // Correo que recibirá el fichero
+$dest      = 'miguelafernandez2004@gmail.com';        // Correo que recibirá el fichero
 $from      = 'web@tudominio.com';          // Remitente (conviene que sea de tu propio dominio)
 $asunto    = 'Nuevo fichero subido';       // Asunto del email
-$maxBytes  = 10 * 1024 * 1024;             // Tamaño máximo: 10 MB
+$maxBytes  = 25 * 1024 * 1024;             // Tamaño máximo: 10 MB
 $permitidas = [];                          // Vacío = cualquier tipo. Ej.: ['pdf','png','jpg','zip','olf']
 /* ================================================= */
 
