@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>La Balanza Algebraica - Simulador de Ecuaciones</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .math-font {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Transiciones suaves para la balanza SVG */
+        #balance-beam {
+            transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: 300px 140px;
+        }
+        .pan-group {
+            transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        /* Animación de tambaleo cuando se rompe el equilibrio */
+        @keyframes wobble {
+            0%, 100% { transform: rotate(var(--tilt-angle)); }
+            25% { transform: rotate(calc(var(--tilt-angle) + 3deg)); }
+            50% { transform: rotate(calc(var(--tilt-angle) - 2deg)); }
+            75% { transform: rotate(calc(var(--tilt-angle) + 1deg)); }
+        }
+        .wobble-active {
+            animation: wobble 0.6s ease-in-out;
+        }
+        /* Animación de aparición para bloques */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .block-item {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        /* Confeti simple para celebración */
+        @keyframes fall {
+            0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(350px) rotate(720deg); opacity: 0; }
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            border-radius: 2px;
+            animation: fall 2.5s ease-out forwards;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Cabecera -->
+    <header class="bg-indigo-600 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/20 p-2 rounded-xl">
+                    <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">La Balanza Algebraica</h1>
+                    <p class="text-indigo-100 text-xs sm:text-sm">Aprende a despejar la <span class="font-bold underline">x</span> manteniendo el equilibrio</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs bg-indigo-700/70 px-3 py-1.5 rounded-full border border-indigo-400/30">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>
+                <span>1º y 2º ESO • Matemáticas</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+
+        <!-- Panel 1: Entrada de Ecuación y Ejemplos -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Input manual -->
+                <div class="flex-grow flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <label for="eq-input" class="text-sm font-semibold text-slate-700 whitespace-nowrap">Escribe tu ecuación:</label>
+                    <div class="flex flex-grow gap-2">
+                        <input type="text" id="eq-input" value="2x + 3 = 11" placeholder="Ej: 3x - 4 = x + 6" 
+                            class="math-font w-full sm:w-64 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+                        <button id="btn-load-eq" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-semibold rounded-xl shadow-sm transition cursor-pointer whitespace-nowrap">
+                            Cargar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Botones de Ejemplos Rápidos -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Ejemplos:</span>
+                    <button onclick="loadPreset('x + 4 = 9')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">
+                        Fácil: x + 4 = 9
+                    </button>
+                    <button onclick="loadPreset('2x + 3 = 11')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition cursor-pointer">
+                        Medio: 2x + 3 = 11
+                    </button>
+                    <button onclick="loadPreset('3x - 4 = x + 6')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition cursor-pointer">
+                        Avanzado: 3x - 4 = x + 6
+                    </button>
+                    <button onclick="loadPreset('4x + 2 = 2x - 6')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 transition cursor-pointer">
+                        Negativos: 4x + 2 = 2x - 6
+                    </button>
+                </div>
+            </div>
+            <!-- Mensaje de error de sintaxis si la ecuación no es válida -->
+            <p id="parse-error" class="hidden mt-2 text-xs font-medium text-rose-600 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-200"></p>
+        </section>
+
+        <!-- Grid Principal: Balanza + Controles (Izquierda) | Historial y Guía (Derecha) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- Columna Izquierda (7 cols en desktop): Balanza Visual + Controles -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- Tarjeta de la Balanza Visual -->
+                <div id="scale-container" class="relative bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 overflow-hidden">
+                    <!-- Indicador de estado superior -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div id="status-badge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors">
+                            <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <span id="status-text">BALANZA EN EQUILIBRIO (=)</span>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs font-medium text-slate-500">
+                            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-indigo-500 inline-block"></span> Incógnita (x)</span>
+                            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400 inline-block"></span> Número (+)</span>
+                            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-400 inline-block"></span> Negativo (-)</span>
+                        </div>
+                    </div>
+
+                    <!-- Ecuación Actual Gigante -->
+                    <div class="text-center my-2">
+                        <div id="current-eq-display" class="math-font inline-block text-2xl sm:text-3xl font-extrabold px-5 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 text-slate-800 tracking-wide transition-colors">
+                            2x + 3 = 11
+                        </div>
+                    </div>
+
+                    <!-- Lienzo SVG de la Balanza -->
+                    <div class="w-full flex justify-center my-1 select-none">
+                        <svg id="balance-svg" viewBox="0 0 600 320" class="w-full max-w-[580px] h-auto overflow-visible">
+                            <defs>
+                                <linearGradient id="pillarGrad" x1="0" y1="0" x2="1" y2="0">
+                                    <stop offset="0%" stop-color="#475569"/>
+                                    <stop offset="50%" stop-color="#94a3b8"/>
+                                    <stop offset="100%" stop-color="#334155"/>
+                                </linearGradient>
+                                <linearGradient id="beamGradOk" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#10b981"/>
+                                    <stop offset="100%" stop-color="#059669"/>
+                                </linearGradient>
+                                <linearGradient id="beamGradWarn" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#f43f5e"/>
+                                    <stop offset="100%" stop-color="#e11d48"/>
+                                </linearGradient>
+                                <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+                                    <feDropShadow dx="0" dy="3" stdDeviation="3" flood-opacity="0.15"/>
+                                </filter>
+                            </defs>
+
+                            <!-- Base y Pilar Central -->
+                            <path d="M 210 305 L 390 305 L 370 285 L 230 285 Z" fill="#334155" rx="6"/>
+                            <rect x="291" y="135" width="18" height="152" rx="4" fill="url(#pillarGrad)"/>
+                            
+                            <!-- Aguja de referencia vertical (centro ideal) -->
+                            <line x1="300" y1="95" x2="300" y2="125" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 3"/>
+                            <polygon points="300,127 295,118 305,118" fill="#64748b"/>
+
+                            <!-- Grupo Móvil: Brazo + Platillos -->
+                            <g id="balance-beam" style="--tilt-angle: 0deg;">
+                                <!-- Brazo horizontal -->
+                                <rect id="beam-bar" x="110" y="134" width="380" height="12" rx="6" fill="url(#beamGradOk)" filter="url(#shadow)"/>
+                                
+                                <!-- Pivote Central -->
+                                <circle cx="300" cy="140" r="14" fill="#1e293b" stroke="#f8fafc" stroke-width="3"/>
+                                <circle cx="300" cy="140" r="5" fill="#10b981" id="pivot-dot"/>
+
+                                <!-- Aguja indicadora unida al brazo -->
+                                <polygon id="beam-pointer" points="300,104 294,126 306,126" fill="#10b981"/>
+
+                                <!-- PLATILLO IZQUIERDO (anclado en x=130, y=140) -->
+                                <g id="left-pan-assembly" class="pan-group" transform="translate(130, 140)">
+                                    <!-- Cuerdas de suspensión -->
+                                    <line x1="0" y1="0" x2="-75" y2="85" stroke="#64748b" stroke-width="2.5"/>
+                                    <line x1="0" y1="0" x2="75" y2="85" stroke="#64748b" stroke-width="2.5"/>
+                                    <circle cx="0" cy="0" r="5" fill="#334155"/>
+                                    
+                                    <!-- Contenedor dinámico de fichas izquierdas -->
+                                    <g id="left-blocks-container"></g>
+
+                                    <!-- Base del platillo izquierdo -->
+                                    <path d="M -88 85 L 88 85 L 74 100 L -74 100 Z" fill="#475569" filter="url(#shadow)"/>
+                                    <text x="0" y="116" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">PLATILLO IZQUIERDO</text>
+                                </g>
+
+                                <!-- PLATILLO DERECHO (anclado en x=470, y=140) -->
+                                <g id="right-pan-assembly" class="pan-group" transform="translate(470, 140)">
+                                    <!-- Cuerdas de suspensión -->
+                                    <line x1="0" y1="0" x2="-75" y2="85" stroke="#64748b" stroke-width="2.5"/>
+                                    <line x1="0" y1="0" x2="75" y2="85" stroke="#64748b" stroke-width="2.5"/>
+                                    <circle cx="0" cy="0" r="5" fill="#334155"/>
+
+                                    <!-- Contenedor dinámico de fichas derechas -->
+                                    <g id="right-blocks-container"></g>
+
+                                    <!-- Base del platillo derecho -->
+                                    <path d="M -88 85 L 88 85 L 74 100 L -74 100 Z" fill="#475569" filter="url(#shadow)"/>
+                                    <text x="0" y="116" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">PLATILLO DERECHO</text>
+                                </g>
+                            </g>
+                        </svg>
+                    </div>
+
+                    <!-- Caja de Feedback Pedagógico -->
+                    <div id="feedback-box" class="mt-2 p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-sm flex items-start gap-3 transition-all">
+                        <span id="feedback-icon" class="text-xl leading-none mt-0.5">💡</span>
+                        <div id="feedback-message" class="leading-relaxed">
+                            <strong>¡Empecemos!</strong> La balanza está en equilibrio porque ambos lados valen lo mismo. Usa los controles de abajo para ir despejando la <strong>x</strong>.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel de Controles de Operaciones -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <span class="bg-indigo-100 text-indigo-700 w-6 h-6 rounded-lg inline-flex items-center justify-center text-xs font-extrabold">⚙️</span>
+                            Operar en la balanza
+                        </h2>
+                        <div class="flex gap-2">
+                            <button id="btn-undo" disabled class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer flex items-center gap-1">
+                                ↩️ Deshacer
+                            </button>
+                            <button id="btn-reset" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition cursor-pointer flex items-center gap-1">
+                                🔄 Reiniciar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Selector de Operación y Valor -->
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                        <!-- Operación -->
+                        <div class="sm:col-span-5">
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">1. Elige operación</label>
+                            <div class="grid grid-cols-4 gap-1.5" id="op-buttons">
+                                <button type="button" data-op="+" class="op-btn py-2.5 rounded-xl font-extrabold text-lg border-2 border-indigo-600 bg-indigo-600 text-white shadow-sm transition cursor-pointer">+</button>
+                                <button type="button" data-op="-" class="op-btn py-2.5 rounded-xl font-extrabold text-lg border-2 border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 transition cursor-pointer">−</button>
+                                <button type="button" data-op="*" class="op-btn py-2.5 rounded-xl font-extrabold text-lg border-2 border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 transition cursor-pointer">×</button>
+                                <button type="button" data-op="/" class="op-btn py-2.5 rounded-xl font-extrabold text-lg border-2 border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 transition cursor-pointer">÷</button>
+                            </div>
+                        </div>
+
+                        <!-- Término / Valor -->
+                        <div class="sm:col-span-7">
+                            <label for="term-input" class="block text-xs font-bold text-slate-500 uppercase mb-1.5">2. ¿Qué cantidad o término? (Ej: 3, 2x, x)</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="term-input" value="3" placeholder="Ej: 3 o 2x"
+                                    class="math-font w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                                <!-- Atajos rápidos de términos -->
+                                <div class="flex gap-1">
+                                    <button type="button" onclick="setTerm('1')" class="px-2.5 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 cursor-pointer">1</button>
+                                    <button type="button" onclick="setTerm('x')" class="px-2.5 py-2 text-xs font-bold bg-indigo-50 hover:bg-indigo-100 rounded-lg text-indigo-700 cursor-pointer">x</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Botones de Acción: Equilibrio vs Desequilibrio -->
+                    <div class="pt-2 space-y-2.5">
+                        <label class="block text-xs font-bold text-slate-500 uppercase">3. ¿Dónde quieres aplicar la operación?</label>
+                        
+                        <!-- Botón Principal (Regla de oro del álgebra) -->
+                        <button id="btn-apply-both" class="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer flex items-center justify-center gap-2 text-sm sm:text-base">
+                            <span>⚖️</span>
+                            <span>Aplicar a AMBOS platillos (Mantener equilibrio)</span>
+                        </button>
+
+                        <!-- Botones Experimentales (Rompen el equilibrio) -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                            <button id="btn-apply-left" class="py-2.5 px-3 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>⬅️</span>
+                                <span>Solo platillo IZQUIERDO</span>
+                            </button>
+                            <button id="btn-apply-right" class="py-2.5 px-3 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold rounded-xl text-xs sm:text-sm transition cursor-pointer flex items-center justify-center gap-1.5">
+                                <span>Solo platillo DERECHO</span>
+                                <span>➡️</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Columna Derecha (5 cols en desktop): Historial Algebraico + Reglas -->
+            <div class="lg:col-span-5 space-y-6">
+
+                <!-- Panel de Historial Paso a Paso -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 flex flex-col">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <span class="bg-sky-100 text-sky-700 w-6 h-6 rounded-lg inline-flex items-center justify-center text-xs font-extrabold">📝</span>
+                            Cuaderno Algebraico
+                        </h2>
+                        <span id="step-counter" class="text-xs font-semibold text-slate-400">Paso 0</span>
+                    </div>
+
+                    <!-- Lista de pasos -->
+                    <div id="history-list" class="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                        <!-- Los pasos se insertan dinámicamente con JS -->
+                    </div>
+                </div>
+
+                <!-- Tarjeta de Reglas de Oro de la Balanza -->
+                <div class="bg-gradient-to-br from-slate-800 to-slate-900 text-white rounded-2xl shadow-sm p-5 space-y-3">
+                    <h3 class="font-bold text-sm uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+                        <span>🎓</span> Las 2 Reglas de Oro
+                    </h3>
+                    <ul class="space-y-2.5 text-xs sm:text-sm text-slate-200 leading-relaxed">
+                        <li class="flex items-start gap-2.5">
+                            <span class="bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded text-xs mt-0.5">1</span>
+                            <span><strong>Principio de la suma/resta:</strong> Si sumas o restas lo mismo en <em>ambos</em> platillos, la balanza sigue en equilibrio.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="bg-emerald-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded text-xs mt-0.5">2</span>
+                            <span><strong>Principio del producto/división:</strong> Si multiplicas o divides <em>todo</em> cada platillo por el mismo número (distinto de 0), la igualdad se mantiene.</span>
+                        </li>
+                        <li class="flex items-start gap-2.5">
+                            <span class="bg-rose-500/20 text-rose-300 font-bold px-2 py-0.5 rounded text-xs mt-0.5">!</span>
+                            <span><strong>¿Qué pasa si operas solo en un lado?</strong> La igualdad se rompe (<span class="math-font font-bold text-rose-300">≠</span>) y la balanza se inclina.</span>
+                        </li>
+                    </ul>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * ESTADO GLOBAL DE LA APLICACIÓN
+         * Representamos cada lado de la ecuación como un polinomio lineal: a*x + b
+         * left: { x: coeficiente de x, c: término independiente }
+         * right: { x: coeficiente de x, c: término independiente }
+         */
+        let state = {
+            initialEq: '2x + 3 = 11',
+            left: { x: 2, c: 3 },
+            right: { x: 0, c: 11 },
+            trueSolution: 4, // Valor real de x en la ecuación inicial (para calcular el "peso" físico si se desequilibra)
+            hasUniqueSolution: true,
+            isBalanced: true,
+            selectedOp: '+',
+            history: [] // Array de snapshots para deshacer y mostrar cuaderno
+        };
+
+        // Referencias al DOM
+        const eqInput = document.getElementById('eq-input');
+        const parseError = document.getElementById('parse-error');
+        const currentEqDisplay = document.getElementById('current-eq-display');
+        const statusBadge = document.getElementById('status-badge');
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const balanceBeam = document.getElementById('balance-beam');
+        const beamBar = document.getElementById('beam-bar');
+        const beamPointer = document.getElementById('beam-pointer');
+        const pivotDot = document.getElementById('pivot-dot');
+        const leftPanAssembly = document.getElementById('left-pan-assembly');
+        const rightPanAssembly = document.getElementById('right-pan-assembly');
+        const leftBlocksContainer = document.getElementById('left-blocks-container');
+        const rightBlocksContainer = document.getElementById('right-blocks-container');
+        const feedbackBox = document.getElementById('feedback-box');
+        const feedbackIcon = document.getElementById('feedback-icon');
+        const feedbackMessage = document.getElementById('feedback-message');
+        const termInput = document.getElementById('term-input');
+        const historyList = document.getElementById('history-list');
+        const stepCounter = document.getElementById('step-counter');
+        const btnUndo = document.getElementById('btn-undo');
+
+        /**
+         * PARSER DE EXPRESIONES LINEALES (ej: "3x - 4 + x" -> { x: 4, c: -4 })
+         */
+        function parseSide(expr) {
+            // Limpiar espacios y normalizar signos
+            let clean = expr.replace(/\s+/g, '').toLowerCase();
+            if (!clean) throw new Error('Uno de los lados de la ecuación está vacío.');
+            
+            // Validar caracteres permitidos (números, x, +, -, *, puntos/comas decimales)
+            if (!/^[0-9x+\-.,]+$/.test(clean)) {
+                throw new Error('Usa solo números, la letra "x" y los signos + o −.');
+            }
+
+            clean = clean.replace(/,/g, '.');
+            // Añadir un '+' inicial si no empieza por signo para facilitar el troceo
+            if (clean[0] !== '+' && clean[0] !== '-') {
+                clean = '+' + clean;
+            }
+
+            // Separar en monomios usando lookahead de + o -
+            const tokens = clean.match(/[+-][^+-]+/g);
+            if (!tokens) throw new Error('Formato de expresión no reconocido.');
+
+            let xCoeff = 0;
+            let constant = 0;
+
+            for (let token of tokens) {
+                if (token === '+' || token === '-') {
+                    throw new Error('Hay un signo suelto sin número ni incógnita.');
+                }
+                if (token.includes('x')) {
+                    // Es un término con x (ej: +2x, -x, +x, +0.5x)
+                    if (token.indexOf('x') !== token.length - 1) {
+                        throw new Error(`El término "${token}" no es válido. Escribe el número delante de la x (ej: 2x).`);
+                    }
+                    let coeffStr = token.slice(0, -1);
+                    if (coeffStr === '+') xCoeff += 1;
+                    else if (coeffStr === '-') xCoeff -= 1;
+                    else {
+                        const val = parseFloat(coeffStr);
+                        if (isNaN(val)) throw new Error(`Coeficiente inválido en "${token}".`);
+                        xCoeff += val;
+                    }
+                } else {
+                    // Es un número constante
+                    const val = parseFloat(token);
+                    if (isNaN(val)) throw new Error(`Número inválido: "${token}".`);
+                    constant += val;
+                }
+            }
+
+            return {
+                x: Math.round(xCoeff * 1000) / 1000,
+                c: Math.round(constant * 1000) / 1000
+            };
+        }
+
+        /**
+         * PARSER DE ECUACIÓN COMPLETA
+         */
+        function parseEquation(eqStr) {
+            const parts = eqStr.split('=');
+            if (parts.length !== 2) {
+                throw new Error('La ecuación debe tener exactamente un signo igual (=).');
+            }
+            const left = parseSide(parts[0]);
+            const right = parseSide(parts[1]);
+
+            if (left.x === 0 && right.x === 0) {
+                throw new Error('La ecuación debe contener al menos una incógnita "x".');
+            }
+
+            return { left, right };
+        }
+
+        /**
+         * FORMATEAR UN LADO {x, c} A TEXTO LEGIBLE (ej: {x: 2, c: -3} -> "2x - 3")
+         */
+        function formatSide(side) {
+            let parts = [];
+            const xVal = Math.round(side.x * 100) / 100;
+            const cVal = Math.round(side.c * 100) / 100;
+
+            if (xVal !== 0) {
+                if (xVal === 1) parts.push('x');
+                else if (xVal === -1) parts.push('-x');
+                else parts.push(`${xVal}x`);
+            }
+
+            if (cVal !== 0) {
+                if (parts.length === 0) {
+                    parts.push(`${cVal}`);
+                } else {
+                    if (cVal > 0) parts.push(`+ ${cVal}`);
+                    else parts.push(`- ${Math.abs(cVal)}`);
+                }
+            }
+
+            if (parts.length === 0) return '0';
+            return parts.join(' ');
+        }
+
+        function formatFullEquation(left, right, isBalanced) {
+            const symbol = isBalanced ? '=' : '≠';
+            return `${formatSide(left)} ${symbol} ${formatSide(right)}`;
+        }
+
+        /**
+         * CARGAR UNA NUEVA ECUACIÓN EN EL SIMULADOR
+         */
+        function initEquation(eqString) {
+            parseError.classList.add('hidden');
+            try {
+                const parsed = parseEquation(eqString);
+                
+                // Calcular solución teórica inicial para simular pesos reales al desequilibrar
+                const dx = parsed.left.x - parsed.right.x;
+                const dc = parsed.right.c - parsed.left.c;
+                let sol = 2; // valor por defecto si es identidad o incompatible
+                let hasUnique = false;
+                if (Math.abs(dx) > 1e-6) {
+                    sol = dc / dx;
+                    hasUnique = true;
+                }
+
+                state.initialEq = eqString.trim();
+                state.left = parsed.left;
+                state.right = parsed.right;
+                state.trueSolution = sol;
+                state.hasUniqueSolution = hasUnique;
+                state.isBalanced = true;
+                state.history = [{
+                    left: { ...parsed.left },
+                    right: { ...parsed.right },
+                    isBalanced: true,
+                    actionDesc: 'Ecuación inicial',
+                    eqText: formatFullEquation(parsed.left, parsed.right, true)
+                }];
+
+                setFeedback('💡', '<strong>¡Balanza lista!</strong> Ambos platillos pesan exactamente lo mismo. Elige una operación para ir aislando la <strong>x</strong> en un solo lado.', 'info');
+                suggestNextSmartStep();
+                renderAll();
+            } catch (err) {
+                parseError.textContent = '⚠️ ' + err.message;
+                parseError.classList.remove('hidden');
+            }
+        }
+
+        function loadPreset(eq) {
+            eqInput.value = eq;
+            initEquation(eq);
+        }
+
+        function setTerm(val) {
+            termInput.value = val;
+            termInput.focus();
+        }
+
+        /**
+         * SUGERIR AUTOMÁTICAMENTE UN BUEN VALOR EN EL INPUT DE OPERACIÓN
+         * para facilitar la fluidez al alumno sin darle la respuesta directa
+         */
+        function suggestNextSmartStep() {
+            if (!state.isBalanced) return;
+            // Si hay constantes en el lado de las x, sugerir restarlas/sumarlas
+            if (state.left.x !== 0 && state.left.c !== 0) {
+                selectOpButton(state.left.c > 0 ? '-' : '+');
+                termInput.value = Math.abs(state.left.c);
+            } else if (state.right.x !== 0 && state.left.x !== 0) {
+                selectOpButton(state.right.x > 0 ? '-' : '+');
+                termInput.value = Math.abs(state.right.x) === 1 ? 'x' : `${Math.abs(state.right.x)}x`;
+            } else if (state.left.x !== 1 && state.left.x !== 0 && state.left.c === 0) {
+                selectOpButton('/');
+                termInput.value = state.left.x;
+            }
+        }
+
+        /**
+         * APLICAR OPERACIÓN ALGEBRAICA
+         * target: 'both' | 'left' | 'right'
+         */
+        function applyOperation(target) {
+            const rawTerm = termInput.value.trim();
+            if (!rawTerm) {
+                setFeedback('⚠️', 'Escribe un número o un término con <strong>x</strong> antes de aplicar la operación.', 'warning');
+                return;
+            }
+
+            let parsedTerm;
+            try {
+                parsedTerm = parseSide(rawTerm);
+            } catch (e) {
+                setFeedback('⚠️', `El término "<strong>${rawTerm}</strong>" no es válido. Usa números (ej: 4) o términos con x (ej: 2x).`, 'warning');
+                return;
+            }
+
+            // Validar que no sea un polinomio compuesto para × o ÷
+            const op = state.selectedOp;
+            if ((op === '*' || op === '/')) {
+                if (parsedTerm.x !== 0) {
+                    setFeedback('🚫', 'En ecuaciones de primer grado no multiplicamos ni dividimos por <strong>x</strong> (cambiaría el grado de la ecuación o podríamos dividir por cero). Usa solo números.', 'danger');
+                    return;
+                }
+                if (parsedTerm.c === 0) {
+                    setFeedback('🚫', op === '/' ? '¡Imposible! Nunca se puede dividir entre <strong>0</strong> en matemáticas.' : 'Multiplicar por <strong>0</strong> destruiría toda la ecuación dejando 0 = 0.', 'danger');
+                    return;
+                }
+            }
+
+            // Guardar estado anterior por si tenemos que explicar qué pasó
+            const prevLeft = { ...state.left };
+            const prevRight = { ...state.right };
+
+            // Aplicar matemáticamente al lado izquierdo y/o derecho
+            const applyToSide = (side) => {
+                if (op === '+') {
+                    return { x: side.x + parsedTerm.x, c: side.c + parsedTerm.c };
+                } else if (op === '-') {
+                    return { x: side.x - parsedTerm.x, c: side.c - parsedTerm.c };
+                } else if (op === '*') {
+                    return { x: side.x * parsedTerm.c, c: side.c * parsedTerm.c };
+                } else if (op === '/') {
+                    return {
+                        x: Math.round((side.x / parsedTerm.c) * 1000) / 1000,
+                        c: Math.round((side.c / parsedTerm.c) * 1000) / 1000
+                    };
+                }
+                return side;
+            };
+
+            let newLeft = { ...prevLeft };
+            let newRight = { ...prevRight };
+
+            if (target === 'both') {
+                newLeft = applyToSide(prevLeft);
+                newRight = applyToSide(prevRight);
+            } else if (target === 'left') {
+                newLeft = applyToSide(prevLeft);
+            } else if (target === 'right') {
+                newRight = applyToSide(prevRight);
+            }
+
+            // Comprobar si tras la operación ambos lados siguen siendo equivalentes respecto a la solución real
+            const leftVal = newLeft.x * state.trueSolution + newLeft.c;
+            const rightVal = newRight.x * state.trueSolution + newRight.c;
+            const stillBalanced = Math.abs(leftVal - rightVal) < 1e-5;
+
+            const opSymbolMap = { '+': 'Sumar', '-': 'Restar', '*': 'Multiplicar por', '/': 'Dividir entre' };
+            const termDisplay = formatSide(parsedTerm);
+            let targetLabel = target === 'both' ? 'en ambos platillos' : (target === 'left' ? 'solo en el platillo izquierdo' : 'solo en el platillo derecho');
+            const actionDesc = `${opSymbolMap[op]} ${termDisplay} ${targetLabel}`;
+
+            state.left = newLeft;
+            state.right = newRight;
+            state.isBalanced = stillBalanced;
+
+            state.history.push({
+                left: { ...newLeft },
+                right: { ...newRight },
+                isBalanced: stillBalanced,
+                actionDesc,
+                eqText: formatFullEquation(newLeft, newRight, stillBalanced)
+            });
+
+            // Generar mensaje pedagógico personalizado
+            generatePedagogicalFeedback(op, termDisplay, target, stillBalanced, newLeft, newRight);
+
+            renderAll();
+
+            // Si se desequilibró, disparar animación de tambaleo
+            if (!stillBalanced) {
+                balanceBeam.classList.remove('wobble-active');
+                void balanceBeam.offsetWidth; // forzar reflow
+                balanceBeam.classList.add('wobble-active');
+            } else {
+                suggestNextSmartStep();
+            }
+        }
+
+        /**
+         * MENSAJES EDUCATIVOS DETALLADOS
+         */
+        function generatePedagogicalFeedback(op, termDisplay, target, isBalanced, left, right) {
+            const opVerb = { '+': 'sumar', '-': 'restar', '*': 'multiplicar por', '/': 'dividir entre' }[op];
+            const opPast = { '+': 'sumado', '-': 'restado', '*': 'multiplicado por', '/': 'dividido entre' }[op];
+
+            // Caso 1: Rompió el equilibrio aplicando solo a un lado
+            if (!isBalanced) {
+                const sideName = target === 'left' ? 'izquierdo' : 'derecho';
+                const otherSide = target === 'left' ? 'derecho' : 'izquierdo';
+                setFeedback(
+                    '🚨',
+                    `<strong>¡Se rompió el equilibrio!</strong> Has ${opPast} <strong>${termDisplay}</strong> solo en el platillo ${sideName}. Como no hiciste lo mismo en el platillo ${otherSide}, ambos lados ya no pesan igual (<span class="math-font font-bold">≠</span>). Pulsa <strong>Deshacer</strong> para volver al equilibrio.`,
+                    'danger'
+                );
+                return;
+            }
+
+            // Caso 2: Comprobar si ya resolvió la ecuación (x = k  o  k = x)
+            const isSolvedLeft = (Math.abs(left.x - 1) < 1e-5 && Math.abs(left.c) < 1e-5 && Math.abs(right.x) < 1e-5);
+            const isSolvedRight = (Math.abs(right.x - 1) < 1e-5 && Math.abs(right.c) < 1e-5 && Math.abs(left.x) < 1e-5);
+
+            if (isSolvedLeft || isSolvedRight) {
+                const solutionVal = isSolvedLeft ? right.c : left.c;
+                setFeedback(
+                    '🎉',
+                    `<strong>¡ENHORABUENA! Has despejado la incógnita.</strong> La balanza está en perfecto equilibrio y nos muestra que <span class="math-font font-extrabold bg-emerald-200/70 px-2 py-0.5 rounded">x = ${Math.round(solutionVal * 100) / 100}</span>.`,
+                    'success'
+                );
+                launchConfetti();
+                return;
+            }
+
+            // Caso 3: Operación válida en ambos lados, pero aún no ha terminado
+            setFeedback(
+                '✅',
+                `<strong>¡Muy bien! Equilibrio mantenido.</strong> Al ${opVerb} <strong>${termDisplay}</strong> en ambos platillos a la vez, la igualdad sigue siendo cierta. Observa cómo se ha simplificado la ecuación.`,
+                'success'
+            );
+        }
+
+        function setFeedback(icon, htmlText, type) {
+            feedbackIcon.textContent = icon;
+            feedbackMessage.innerHTML = htmlText;
+
+            feedbackBox.className = 'mt-2 p-3.5 rounded-xl border text-sm flex items-start gap-3 transition-all ';
+            if (type === 'success') {
+                feedbackBox.className += 'bg-emerald-50 border-emerald-200 text-emerald-900';
+            } else if (type === 'danger') {
+                feedbackBox.className += 'bg-rose-50 border-rose-200 text-rose-900';
+            } else if (type === 'warning') {
+                feedbackBox.className += 'bg-amber-50 border-amber-200 text-amber-900';
+            } else {
+                feedbackBox.className += 'bg-indigo-50 border-indigo-200 text-indigo-900';
+            }
+        }
+
+        /**
+         * DESHACER ÚLTIMO PASO
+         */
+        function undoStep() {
+            if (state.history.length <= 1) return;
+            state.history.pop();
+            const last = state.history[state.history.length - 1];
+            state.left = { ...last.left };
+            state.right = { ...last.right };
+            state.isBalanced = last.isBalanced;
+
+            setFeedback('↩️', 'Has deshecho el último movimiento. Volvemos al paso anterior.', 'info');
+            renderAll();
+        }
+
+        /**
+         * RENDERIZADO VISUAL COMPLETO (Balanza SVG, Fichas e Historial)
+         */
+        function renderAll() {
+            // 1. Actualizar texto de ecuación actual
+            currentEqDisplay.textContent = formatFullEquation(state.left, state.right, state.isBalanced);
+            if (state.isBalanced) {
+                currentEqDisplay.className = 'math-font inline-block text-2xl sm:text-3xl font-extrabold px-5 py-2 rounded-2xl bg-emerald-50/70 border-2 border-emerald-300 text-slate-800 tracking-wide transition-colors';
+                statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200';
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+                statusText.textContent = 'BALANZA EN EQUILIBRIO (=)';
+                beamBar.setAttribute('fill', 'url(#beamGradOk)');
+                beamPointer.setAttribute('fill', '#10b981');
+                pivotDot.setAttribute('fill', '#10b981');
+            } else {
+                currentEqDisplay.className = 'math-font inline-block text-2xl sm:text-3xl font-extrabold px-5 py-2 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-700 tracking-wide transition-colors';
+                statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200';
+                statusDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping';
+                statusText.textContent = '¡DESEQUILIBRIO! (≠)';
+                beamBar.setAttribute('fill', 'url(#beamGradWarn)');
+                beamPointer.setAttribute('fill', '#f43f5e');
+                pivotDot.setAttribute('fill', '#f43f5e');
+            }
+
+            // 2. Calcular ángulo de inclinación del brazo
+            let angle = 0;
+            if (!state.isBalanced) {
+                const leftWeight = state.left.x * state.trueSolution + state.left.c;
+                const rightWeight = state.right.x * state.trueSolution + state.right.c;
+                const diff = rightWeight - leftWeight; // >0 pesa más la derecha (inclinación positiva)
+                // Limitar inclinación entre -14 y +14 grados, pero mínimo 8 grados para que sea muy obvio
+                const sign = diff >= 0 ? 1 : -1;
+                const magnitude = Math.min(14, Math.max(8, Math.abs(diff) * 1.5));
+                angle = sign * magnitude;
+            }
+
+            balanceBeam.style.setProperty('--tilt-angle', `${angle}deg`);
+            balanceBeam.style.transform = `rotate(${angle}deg)`;
+            // Contra-rotar los platillos colgantes para que siempre cuelguen verticales por gravedad
+            leftPanAssembly.style.transform = `translate(130px, 140px) rotate(${-angle}deg)`;
+            rightPanAssembly.style.transform = `translate(470px, 140px) rotate(${-angle}deg)`;
+
+            // 3. Dibujar fichas/bloques en ambos platillos
+            renderPanBlocks(leftBlocksContainer, state.left);
+            renderPanBlocks(rightBlocksContainer, state.right);
+
+            // 4. Renderizar historial lateral
+            renderHistory();
+            btnUndo.disabled = state.history.length <= 1;
+        }
+
+        /**
+         * DIBUJAR BLOQUES VISUALES EN UN PLATILLO SVG
+         * Agrupa de forma inteligente si hay muchos bloques para que nunca desborden el platillo.
+         */
+        function renderPanBlocks(container, side) {
+            container.innerHTML = '';
+            const items = [];
+
+            // Descomponer términos de 'x'
+            const absX = Math.abs(side.x);
+            if (absX > 0) {
+                if (Number.isInteger(absX) && absX <= 6) {
+                    for (let i = 0; i < absX; i++) {
+                        items.push({
+                            type: side.x > 0 ? 'x-pos' : 'x-neg',
+                            label: side.x > 0 ? 'x' : '-x'
+                        });
+                    }
+                } else {
+                    // Bloque agrupado (ej: 12x o 0.5x)
+                    items.push({
+                        type: side.x > 0 ? 'x-pos' : 'x-neg',
+                        label: `${Math.round(side.x * 100) / 100}x`,
+                        wide: true
+                    });
+                }
+            }
+
+            // Descomponer término constante 'c'
+            const absC = Math.abs(side.c);
+            if (absC > 0) {
+                if (Number.isInteger(absC) && absC <= 5) {
+                    for (let i = 0; i < absC; i++) {
+                        items.push({
+                            type: side.c > 0 ? 'c-pos' : 'c-neg',
+                            label: side.c > 0 ? '1' : '-1'
+                        });
+                    }
+                } else {
+                    // Pesa numérica consolidada (ej: 11 o -6)
+                    items.push({
+                        type: side.c > 0 ? 'c-pos' : 'c-neg',
+                        label: `${Math.round(side.c * 100) / 100}`,
+                        wide: true
+                    });
+                }
+            }
+
+            // Si el platillo vale 0
+            if (items.length === 0) {
+                const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                txt.setAttribute('x', '0');
+                txt.setAttribute('y', '74');
+                txt.setAttribute('text-anchor', 'middle');
+                txt.setAttribute('font-size', '13');
+                txt.setAttribute('font-weight', '700');
+                txt.setAttribute('fill', '#94a3b8');
+                txt.textContent = '0 (Vacío)';
+                container.appendChild(txt);
+                return;
+            }
+
+            // Posicionar bloques en filas sobre el platillo (y = 85 es la base del platillo)
+            const maxPerRow = 4;
+            const blockH = 26;
+            const gap = 4;
+
+            items.forEach((item, idx) => {
+                const row = Math.floor(idx / maxPerRow);
+                const itemsInThisRow = Math.min(maxPerRow, items.length - row * maxPerRow);
+                const col = idx % maxPerRow;
+
+                const blockW = item.wide ? 46 : 30;
+                const totalRowWidth = itemsInThisRow * blockW + (itemsInThisRow - 1) * gap;
+                const startX = -totalRowWidth / 2;
+
+                const x = startX + col * (blockW + gap);
+                const y = 84 - (row + 1) * (blockH + 2);
+
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('class', 'block-item');
+
+                const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                rect.setAttribute('x', x);
+                rect.setAttribute('y', y);
+                rect.setAttribute('width', blockW);
+                rect.setAttribute('height', blockH);
+                rect.setAttribute('rx', item.type.startsWith('x') ? '6' : '13'); // 'x' cuadrada, números redondeados como pesas
+
+                let fill = '#6366f1'; // x positiva (índigo)
+                let stroke = '#4338ca';
+                if (item.type === 'x-neg') { fill = '#a855f7'; stroke = '#7e22ce'; }
+                if (item.type === 'c-pos') { fill = '#f59e0b'; stroke = '#b45309'; }
+                if (item.type === 'c-neg') { fill = '#f43f5e'; stroke = '#be123c'; }
+
+                rect.setAttribute('fill', fill);
+                rect.setAttribute('stroke', stroke);
+                rect.setAttribute('stroke-width', '1.5');
+
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('x', x + blockW / 2);
+                text.setAttribute('y', y + blockH / 2 + 4.5);
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('fill', '#ffffff');
+                text.setAttribute('font-size', item.label.length > 3 ? '11' : '13');
+                text.setAttribute('font-weight', '800');
+                text.setAttribute('font-family', 'JetBrains Mono, monospace');
+                text.textContent = item.label;
+
+                g.appendChild(rect);
+                g.appendChild(text);
+                container.appendChild(g);
+            });
+        }
+
+        /**
+         * RENDERIZAR EL CUADERNO ALGEBRAICO (HISTORIAL)
+         */
+        function renderHistory() {
+            historyList.innerHTML = '';
+            stepCounter.textContent = `Paso ${state.history.length - 1}`;
+
+            state.history.forEach((step, index) => {
+                const isLast = index === state.history.length - 1;
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-xl border transition-all ${
+                    !step.isBalanced
+                        ? 'bg-rose-50/70 border-rose-200'
+                        : isLast
+                        ? 'bg-indigo-50/60 border-indigo-200 shadow-xs'
+                        : 'bg-slate-50 border-slate-200/80'
+                }`;
+
+                const header = document.createElement('div');
+                header.className = 'flex items-center justify-between text-xs mb-1';
+                header.innerHTML = `
+                    <span class="font-semibold ${!step.isBalanced ? 'text-rose-700' : 'text-slate-500'}">
+                        ${index === 0 ? '🏁 Inicio' : `Paso ${index}: ${step.actionDesc}`}
+                    </span>
+                    <span>${step.isBalanced ? '⚖️' : '⚠️'}</span>
+                `;
+
+                const eqLine = document.createElement('div');
+                eqLine.className = `math-font text-base font-bold ${
+                    !step.isBalanced ? 'text-rose-700' : 'text-slate-800'
+                }`;
+                eqLine.textContent = step.eqText;
+
+                card.appendChild(header);
+                card.appendChild(eqLine);
+                historyList.appendChild(card);
+            });
+
+            // Hacer scroll automático al último paso
+            historyList.scrollTop = historyList.scrollHeight;
+        }
+
+        /**
+         * EFECTO VISUAL DE CONFETI AL RESOLVER LA ECUACIÓN
+         */
+        function launchConfetti() {
+            const container = document.getElementById('scale-container');
+            const colors = ['#10b981', '#6366f1', '#f59e0b', '#ec4899', '#06b6d4'];
+            for (let i = 0; i < 36; i++) {
+                const el = document.createElement('div');
+                el.className = 'confetti';
+                el.style.left = `${Math.random() * 95}%`;
+                el.style.top = '-10px';
+                el.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                el.style.animationDelay = `${Math.random() * 0.6}s`;
+                container.appendChild(el);
+                setTimeout(() => el.remove(), 3200);
+            }
+        }
+
+        /**
+         * GESTIÓN DE EVENTOS DE INTERFAZ
+         */
+        function selectOpButton(op) {
+            state.selectedOp = op;
+            document.querySelectorAll('.op-btn').forEach(btn => {
+                if (btn.dataset.op === op) {
+                    btn.className = 'op-btn py-2.5 rounded-xl font-extrabold text-lg border-2 border-indigo-600 bg-indigo-600 text-white shadow-sm transition cursor-pointer';
+                } else {
+                    btn.className = 'op-btn py-2.5 rounded-xl font-extrabold text-lg border-2 border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 transition cursor-pointer';
+                }
+            });
+        }
+
+        document.querySelectorAll('.op-btn').forEach(btn => {
+            btn.addEventListener('click', () => selectOpButton(btn.dataset.op));
+        });
+
+        document.getElementById('btn-load-eq').addEventListener('click', () => initEquation(eqInput.value));
+        eqInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') initEquation(eqInput.value);
+        });
+
+        document.getElementById('btn-apply-both').addEventListener('click', () => applyOperation('both'));
+        document.getElementById('btn-apply-left').addEventListener('click', () => applyOperation('left'));
+        document.getElementById('btn-apply-right').addEventListener('click', () => applyOperation('right'));
+        termInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') applyOperation('both');
+        });
+
+        btnUndo.addEventListener('click', undoStep);
+        document.getElementById('btn-reset').addEventListener('click', () => initEquation(state.initialEq));
+
+        // Inicialización al cargar la página
+        window.onload = () => {
+            initEquation('2x + 3 = 11');
+        };
+    </script>
+</body>
+</html>
